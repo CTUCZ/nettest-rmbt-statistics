@@ -35,8 +35,9 @@
     <dependencies>
         <dependency>
             <groupId>org.springdoc</groupId>
+            <!-- springdoc and Spring Boot MVC are tightly coupled: 2.8.x is required for Spring Boot -->
             <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
-            <version>2.6.0</version>
+            <version>2.8.15</version>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -202,6 +203,14 @@
                 <generateGitPropertiesFile>true</generateGitPropertiesFile>
                 <generateGitPropertiesFilename>${project.build.outputDirectory}/git.properties</generateGitPropertiesFilename>
                 <commitIdGenerationMode>full</commitIdGenerationMode>
+                <!-- "long" describe always emits <tag>-<commits>-g<hash>, even on a clean tag,
+                     so /version consistently shows tag + commits-since + hash. -->
+                <gitDescribe>
+                    <always>true</always>
+                    <abbrev>7</abbrev>
+                    <forceLongFormat>true</forceLongFormat>
+                    <tags>true</tags>
+                </gitDescribe>
             </configuration>
         </plugin>
             <plugin>
