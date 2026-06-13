@@ -111,4 +111,4 @@ redis:
   port: ${STATISTIC_REDIS_PORT:6379}
   password: ${STATISTIC_REDIS_PASSWORD}
 logging:
-  config: ${LOGGING_CONFIG_FILE_STATISTIC:classpath:logback-local.xml}
+  config: ${LOGGING_CONFIG_FILE_STATISTIC:classpath:logback.xml}
