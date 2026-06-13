@@ -97,6 +97,7 @@ public class PdfExportServiceImpl implements PdfExportService {
 
         //make tests accessible to handlebars
         List<OpenTestDTO> testResults = searchResult.getResults();
+
         Collections.reverse(testResults);
         data.put("tests", testResults);
 
