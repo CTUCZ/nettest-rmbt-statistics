@@ -25,6 +25,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.json.JSONObject;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ResourceLoader;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -192,8 +193,12 @@ public class PdfExportServiceImpl implements PdfExportService {
 
         try {
             byte[] out = Files.readAllBytes(retFile.toPath());
+            // RFC 6266 encoding so localized (e.g. Czech) filenames survive the ISO-8859-1 header limit
+            ContentDisposition contentDisposition = ContentDisposition.attachment()
+                    .filename(pdfFilename + filenameDatePart + ".pdf", StandardCharsets.UTF_8)
+                    .build();
             return ResponseEntity.ok()
-                    .header("Content-Disposition", "attachment; filename=" + pdfFilename + filenameDatePart + ".pdf")
+                    .header(HttpHeaders.CONTENT_DISPOSITION, contentDisposition.toString())
                     .contentType(new MediaType("application", "pdf"))
                     .body(out);
 
@@ -262,8 +267,12 @@ public class PdfExportServiceImpl implements PdfExportService {
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(retJson.toString());
         } else {
+            // RFC 6266 encoding so localized (e.g. Czech) filenames survive the ISO-8859-1 header limit
+            ContentDisposition contentDisposition = ContentDisposition.attachment()
+                    .filename(pdfFilename + "-" + filenameDatePart + ".pdf", StandardCharsets.UTF_8)
+                    .build();
             return ResponseEntity.ok()
-                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment;filename=" + pdfFilename + "-" + filenameDatePart + ".pdf")
+                    .header(HttpHeaders.CONTENT_DISPOSITION, contentDisposition.toString())
                     .contentType(MediaType.APPLICATION_PDF)
                     .body(Files.readAllBytes(pdfTarget));
         }
