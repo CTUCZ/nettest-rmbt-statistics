@@ -130,11 +130,13 @@ public class PdfExportServiceImpl implements PdfExportService {
             }
         }
 
+        final var isOpenTestRequest = parameters.containsKey("open_test_uuid");
         final var labels = ResourceBundle.getBundle("SystemMessages", new Locale(language));
-        final var certifiedMeasurement = Optional.ofNullable(firstTest).map(OpenTestDetailsDTO::getCertMode).orElse(false);
-        final var mobileMeasurement = Optional.ofNullable(firstTest).map(OpenTestDetailsDTO::isMobileMeasurement).orElse(false);
-        final var pdfFilename = certifiedMeasurement? labels.getString("RESULT_PDF_FILENAME_CERTIFIED") : labels.getString("RESULT_PDF_FILENAME");
-        final var template = ExtendedHandlebars.getTemplate(determineTemplate(certifiedMeasurement, mobileMeasurement));
+        final boolean certifiedMeasurement = Optional.ofNullable(firstTest).map(OpenTestDetailsDTO::getCertMode).orElse(false);
+        final boolean mobileMeasurement = Optional.ofNullable(firstTest).map(OpenTestDetailsDTO::isMobileMeasurement).orElse(false);
+        final var pdfFilename = !isOpenTestRequest && certifiedMeasurement ? labels.getString("RESULT_PDF_FILENAME_CERTIFIED") : labels.getString("RESULT_PDF_FILENAME");
+        final var templateResource = determineTemplate(isOpenTestRequest, certifiedMeasurement, mobileMeasurement);
+        final var template = ExtendedHandlebars.getTemplate(templateResource);
 
         if(certifiedMeasurement) {
             data.put("first", "y");
@@ -300,7 +302,11 @@ public class PdfExportServiceImpl implements PdfExportService {
     }
 
     @SneakyThrows
-    private String determineTemplate(boolean certifiedMeasurement, boolean isMobile) {
+    private String determineTemplate(boolean isOpenTest, boolean certifiedMeasurement, boolean isMobile) {
+        if(isOpenTest) {
+            return Resources.toString(getClass().getClassLoader().getResource("export/export.hbs.html"), StandardCharsets.UTF_8);
+        }
+
         if(certifiedMeasurement && isMobile){
             return Resources.toString(getClass().getClassLoader().getResource("export/export_zert_mobile.hbs.html"), StandardCharsets.UTF_8);
         } else if (certifiedMeasurement && !isMobile) {
