@@ -193,15 +193,19 @@ public class RadioSignalRepositoryImpl implements RadioSignalRepository {
 
                     //put 5-let in the array if it is not the first one
                     if (!first || rsSignal.isLast()) {
-                        if (timeElapsed < 0) {
-                            item.setTimeElapsed(1000);
+                        // item may be null
+                        if (timeElapsed < 0 && item != null) {
+                                item.setTimeElapsed(1000);
                         }
                         signalList.add(item);
                     }
                 }
 
-                //postprocessing of NR NSA signals --> merge 4G and 5G cells, if any
-                if (signalList.stream().anyMatch(c -> Strings.nullToEmpty(c.getNetworkType()).equals(Constants.NR_NSA))) {
+                // postprocessing of NR NSA signals --> merge 4G and 5G cells, if any
+                // c might be null, thus filter before
+                if (signalList.stream()
+                        .filter(Objects::nonNull)
+                        .anyMatch(c -> Strings.nullToEmpty(c.getNetworkType()).equals(Constants.NR_NSA))) {
                     SignalGraphItemDTO currentNSA = null;
                     ArrayList<SignalGraphItemDTO> combinedSignalList = new ArrayList<>();
 

@@ -25,6 +25,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.json.JSONObject;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ResourceLoader;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -97,6 +98,7 @@ public class PdfExportServiceImpl implements PdfExportService {
 
         //make tests accessible to handlebars
         List<OpenTestDTO> testResults = searchResult.getResults();
+
         Collections.reverse(testResults);
         data.put("tests", testResults);
 
@@ -128,11 +130,13 @@ public class PdfExportServiceImpl implements PdfExportService {
             }
         }
 
+        final var isOpenTestRequest = parameters.containsKey("open_test_uuid");
         final var labels = ResourceBundle.getBundle("SystemMessages", new Locale(language));
-        final var certifiedMeasurement = Optional.ofNullable(firstTest).map(OpenTestDetailsDTO::getCertMode).orElse(false);
-        final var mobileMeasurement = Optional.ofNullable(firstTest).map(OpenTestDetailsDTO::isMobileMeasurement).orElse(false);
-        final var pdfFilename = certifiedMeasurement? labels.getString("RESULT_PDF_FILENAME_CERTIFIED") : labels.getString("RESULT_PDF_FILENAME");
-        final var template = ExtendedHandlebars.getTemplate(determineTemplate(certifiedMeasurement, mobileMeasurement));
+        final boolean certifiedMeasurement = Optional.ofNullable(firstTest).map(OpenTestDetailsDTO::getCertMode).orElse(false);
+        final boolean mobileMeasurement = Optional.ofNullable(firstTest).map(OpenTestDetailsDTO::isMobileMeasurement).orElse(false);
+        final var pdfFilename = !isOpenTestRequest && certifiedMeasurement ? labels.getString("RESULT_PDF_FILENAME_CERTIFIED") : labels.getString("RESULT_PDF_FILENAME");
+        final var templateResource = determineTemplate(isOpenTestRequest, certifiedMeasurement, mobileMeasurement);
+        final var template = ExtendedHandlebars.getTemplate(templateResource);
 
         if(certifiedMeasurement) {
             data.put("first", "y");
@@ -191,8 +195,12 @@ public class PdfExportServiceImpl implements PdfExportService {
 
         try {
             byte[] out = Files.readAllBytes(retFile.toPath());
+            // RFC 6266 encoding so localized (e.g. Czech) filenames survive the ISO-8859-1 header limit
+            ContentDisposition contentDisposition = ContentDisposition.attachment()
+                    .filename(pdfFilename + filenameDatePart + ".pdf", StandardCharsets.UTF_8)
+                    .build();
             return ResponseEntity.ok()
-                    .header("Content-Disposition", "attachment; filename=" + pdfFilename + filenameDatePart + ".pdf")
+                    .header(HttpHeaders.CONTENT_DISPOSITION, contentDisposition.toString())
                     .contentType(new MediaType("application", "pdf"))
                     .body(out);
 
@@ -261,8 +269,12 @@ public class PdfExportServiceImpl implements PdfExportService {
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(retJson.toString());
         } else {
+            // RFC 6266 encoding so localized (e.g. Czech) filenames survive the ISO-8859-1 header limit
+            ContentDisposition contentDisposition = ContentDisposition.attachment()
+                    .filename(pdfFilename + "-" + filenameDatePart + ".pdf", StandardCharsets.UTF_8)
+                    .build();
             return ResponseEntity.ok()
-                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment;filename=" + pdfFilename + "-" + filenameDatePart + ".pdf")
+                    .header(HttpHeaders.CONTENT_DISPOSITION, contentDisposition.toString())
                     .contentType(MediaType.APPLICATION_PDF)
                     .body(Files.readAllBytes(pdfTarget));
         }
@@ -290,7 +302,11 @@ public class PdfExportServiceImpl implements PdfExportService {
     }
 
     @SneakyThrows
-    private String determineTemplate(boolean certifiedMeasurement, boolean isMobile) {
+    private String determineTemplate(boolean isOpenTest, boolean certifiedMeasurement, boolean isMobile) {
+        if(isOpenTest) {
+            return Resources.toString(getClass().getClassLoader().getResource("export/export.hbs.html"), StandardCharsets.UTF_8);
+        }
+
         if(certifiedMeasurement && isMobile){
             return Resources.toString(getClass().getClassLoader().getResource("export/export_zert_mobile.hbs.html"), StandardCharsets.UTF_8);
         } else if (certifiedMeasurement && !isMobile) {

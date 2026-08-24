@@ -8,21 +8,22 @@ app:
     # delete files older than X hours
     expirationTerm: 23 # hours
 server:
-  port: 8080
+  port: ${STATISTIC_SERVER_PORT:8080}
   servlet:
     context-path: /RMBTStatisticServer
+javamelody:
+  init-parameters:
+    # Disable GC / heap-dump / clear-counter actions in the monitoring report.
+    system-actions-enabled: false
 spring:
-  http:
-    multipart:
-      enabled: false
+  # Default profile - used when spring.profiles.active is not set
   application:
     name: statistic-backend
   datasource:
-    poolSize: 20
-    minIdle: 1
     driverClassName: org.postgresql.Driver
-    url: jdbc:postgresql://${STATISTIC_DB_HOST}:${STATISTIC_DB_PORT}/${STATISTIC_DB_NAME}
-    username: ${STATISTIC_DB_USER}
+    url: jdbc:postgresql://${STATISTIC_DB_HOST:127.0.0.1}:${STATISTIC_DB_PORT:5432}/${STATISTIC_DB_NAME:rmbt}
+    username: ${STATISTIC_DB_USER:rmbt}
+    # intellig: set pw in environment, e.g. STATISTIC_DB_PASSWORD=pwwithoutquotes
     password: ${STATISTIC_DB_PASSWORD}
 
   #    tomcat:
@@ -39,71 +40,54 @@ spring:
   jackson:
     deserialization:
       fail-on-unknown-properties: true
-RMBT_SECRETKEY: RMBT_SECRETKEY
+
 
 application-version:
-  host: rtr-api-dev
+  host: rtr-statistic-default
 
 redis:
-  host: localhost
-  port: 6379
+  host: ${STATISTIC_REDIS_HOST:127.0.0.1}
+  port: ${STATISTIC_REDIS_PORT:6379}
+
+# springdoc / Swagger UI. Serve the OpenAPI spec at /api-docs(.yaml) instead of the springdoc
+# default /v3/api-docs. Swagger UI then resolves the spec via swagger-config regardless of environment.
+springdoc:
+  api-docs:
+    path: /api-docs
+
+
+
 ---
 spring:
   config:
     activate:
       on-profile: dev
   datasource:
-    poolSize: 20
-    minIdle: 1
     driverClassName: org.postgresql.Driver
-    url: jdbc:postgresql://${DB_URI}:${DB_PORT}/${DB_NAME}
-    username: ${DB_USER}
-    password: ${DB_PASSWORD}
+    url: jdbc:postgresql://${STATISTIC_DB_HOST:127.0.0.1}:${STATISTIC_DB_PORT:5432}/${STATISTIC_DB_NAME:rmbt}
+    username: ${STATISTIC_DB_USER:rmbt}
+    password: ${STATISTIC_DB_PASSWORD}
+
 #    tomcat:
 #      test-while-idle: true
 #      test-on-borrow: true
 #      validation-query: SELECT 1
 
 application-version:
-  host: rtr-api-dev
+  host: rtr-statistic-dev
 
 redis:
-  host: redis
-  port: 6379
+  host: ${STATISTIC_REDIS_HOST:127.0.0.1}
+  port: ${STATISTIC_REDIS_PORT:6379}
 ---
 spring:
   config:
     activate:
       on-profile: test
   datasource:
-    poolSize: 20
-    minIdle: 1
     driverClassName: org.postgresql.Driver
-    url: jdbc:postgresql://${DB_URI}:${DB_PORT}/${DB_NAME}
-    username: ${DB_USER}
-    password: ${DB_PASSWORD}
-    tomcat:
-      test-while-idle: true
-      test-on-borrow: true
-      validation-query: SELECT 1
-
-application-version:
-  host: rtr-api-test
-
-redis:
-  host: ${REDIS_HOST}
-  port: ${REDIS_PORT}
----
-spring:
-  config:
-    activate:
-      on-profile: prod
-  datasource:
-    poolSize: 20
-    minIdle: 1
-    driverClassName: org.postgresql.Driver
-    url: jdbc:postgresql://${STATISTIC_DB_HOST}:${STATISTIC_DB_PORT}/${STATISTIC_DB_NAME}
-    username: ${STATISTIC_DB_USER}
+    url: jdbc:postgresql://${STATISTIC_DB_HOST:127.0.0.1}:${STATISTIC_DB_PORT:5432}/${STATISTIC_DB_NAME:rmbt}
+    username: ${STATISTIC_DB_USER:rmbt}
     password: ${STATISTIC_DB_PASSWORD}
     tomcat:
       test-while-idle: true
@@ -111,11 +95,33 @@ spring:
       validation-query: SELECT 1
 
 application-version:
-  host: ${HOST_ID}
+  host: rtr-statistic-test
 
 redis:
-  host: ${STATISTIC_REDIS_HOST}
-  port: ${STATISTIC_REDIS_PORT}
+  host: ${STATISTIC_REDIS_HOST:127.0.0.1}
+  port: ${STATISTIC_REDIS_PORT:6379}
+---
+spring:
+  config:
+    activate:
+      # production profile - activate by adding "spring.profiles.active=prod" to "catalina.properties"
+      on-profile: prod
+  datasource:
+    driverClassName: org.postgresql.Driver
+    url: jdbc:postgresql://${STATISTIC_DB_HOST:127.0.0.1}:${STATISTIC_DB_PORT:5432}/${STATISTIC_DB_NAME:rmbt}
+    username: ${STATISTIC_DB_USER:rmbt}
+    password: ${STATISTIC_DB_PASSWORD}
+    tomcat:
+      test-while-idle: true
+      test-on-borrow: true
+      validation-query: SELECT 1
+
+application-version:
+  host: ${HOST_ID:rtr-statistic-prod}
+
+redis:
+  host: ${STATISTIC_REDIS_HOST:127.0.0.1}
+  port: ${STATISTIC_REDIS_PORT:6379}
   password: ${STATISTIC_REDIS_PASSWORD}
 logging:
   config: ${LOGGING_CONFIG_FILE_STATISTIC:classpath:logback.xml}

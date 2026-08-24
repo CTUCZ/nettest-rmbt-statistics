@@ -82,6 +82,7 @@ public class QueryParser {
     private final Map<String, FieldType> allowedFields = new HashMap<>();
     private String whereClause;
     private String orderClause;
+    private String includeFencesMode = "false"; // modes are: "false", "true", "only"
 
     //Values for the database
     private final Queue<Map.Entry<String, FieldType>> searchValues = new LinkedList<>();
@@ -166,6 +167,8 @@ public class QueryParser {
         //allowedFields.put("ip_anonym[]", FieldType.STRING);
         allowedFields.put("implausible", FieldType.BOOLEAN);
         allowedFields.put("pinned", FieldType.BOOLEAN);
+        allowedFields.put("include_fences", FieldType.STRING);
+
 
         allowedFields.put("sort_by", FieldType.SORTBY);
         allowedFields.put("sort_order", FieldType.SORTORDER);
@@ -267,11 +270,16 @@ public class QueryParser {
                         break;
                     case BOOLEAN:
                         if (value.isEmpty() ||
-                                (!value.toLowerCase().equals("false") && !value.toLowerCase().equals("true"))) {
+                                (!value.equalsIgnoreCase("false") && !value.equalsIgnoreCase("true") &&
+                                        !value.equalsIgnoreCase("*"))) {
                             invalidElements.add(attr);
                             continue;
                         }
-                        this.addToWhereParams(attr, value, "=", negate, type);
+                        if (value.equalsIgnoreCase("*")) {
+                            this.addToWhereParams(attr, "true, false, NULL", "IN", negate, type);
+                        } else {
+                            this.addToWhereParams(attr, value, "=", negate, type);
+                        }
                         break;
                     case DOUBLE:
                     case LONG:
@@ -335,11 +343,35 @@ public class QueryParser {
         }
 
         //add defaults
-        whereClause += formatWhereClauseDefaults();
+        whereClause += formatWhereClauseDefaults(); // this adds implausible
 
+        //resolve include_fences from parsed parameter
+        if (whereParams.containsKey("include_fences")) {
+            List<SingleParameter> fenceParams = whereParams.get("include_fences");
+            if (!fenceParams.isEmpty()) {
+                String val = fenceParams.get(0).getValue().toLowerCase();
+                if (val.equals("true") || val.equals("only")) {
+                    includeFencesMode = val;
+                }
+            }
+        }
         orderClause = formatOrderClause(sortBy, sortOrder);
         return invalidElements;
     }
+
+    /**
+     * Returns the appropriate SQL status clause based on the include_fences parameter.
+     * If include_fences=true, allows both FINISHED and COVERAGE statuses.
+     * Otherwise, only FINISHED is allowed.
+     */
+    public String getStatusClause() {
+        return switch (includeFencesMode) {
+            case "true" -> " AND (status = 'FINISHED' OR status = 'COVERAGE') ";
+            case "only" -> " AND status = 'COVERAGE' ";
+            default -> " AND status = 'FINISHED' ";
+        };
+    }
+
 
     private Set<String> getValidAttributes(Map<String, List<String>> getParameters) {
         return getParameters.keySet().stream()
@@ -358,28 +390,34 @@ public class QueryParser {
         if (sortBy.isEmpty()) {
             return "";
         }
+        String searchField = "";
         //convert to real field names
         if (sortBy.equals("download_kbit")) {
-            sortBy = "t.speed_download";
+            searchField = "t.speed_download";
         } else if (sortBy.equals("upload_kbit")) {
-            sortBy = "t.speed_upload";
+            searchField = "t.speed_upload";
         } else if (sortBy.equals("ping_ms")) {
-            sortBy = "t.ping_median";
+            searchField = "t.ping_median";
         } else if (sortBy.equals("time")) {
-            sortBy = "t.time";
+            searchField = "t.time";
         } else if (sortBy.equals("client_version")) {
-            sortBy = "client_software_version";
+            searchField = "client_software_version";
         } else if (sortBy.equals("sim_mcc_mnc")) {
-            sortBy = "network_sim_operator";
+            searchField = "network_sim_operator";
         } else if (sortBy.equals("sim_country")) {
-            sortBy = "network_sim_country";
+            searchField = "network_sim_country";
         } else if (sortBy.equals("signal_strength")) {
-            sortBy = "t.signal_strength";
+            searchField = "t.signal_strength";
         } else if (sortBy.equals("lte_rsrp")) {
-            sortBy = "t.lte_rsrp";
+            searchField = "t.lte_rsrp";
         }
 
-        String ret = " ORDER BY " + sortBy + " " + sortOrder;
+        String searchOrderField = "ASC";
+        if (sortOrder.equalsIgnoreCase("desc")) {
+            searchOrderField = "DESC";
+        }
+
+        String ret = " ORDER BY " + searchField + " " + searchOrderField;
         return ret;
     }
 
@@ -448,6 +486,10 @@ public class QueryParser {
         boolean negate = parameter.isNegated();
         FieldType type = parameter.getType();
 
+        if (comperator.equals("IN")) {
+            return " AND " + attr + " IN (" + value + ")";
+        }
+
         //because we use aliases, some modifications have to be made
         if (attr.equals("model")) {
             attr = "(adm.fullname ILIKE ? OR t.model ILIKE ?)";
@@ -467,7 +509,7 @@ public class QueryParser {
             } else {
                 return " AND NOT " + attr;
             }
-        } else if (attr.equals("cursor") || attr.equals("max_results")) {
+        } else if (attr.equals("cursor") || attr.equals("max_results") || attr.equals("include_fences")) {
             return "";
         } else if (attr.equals("platform")) {
             attr = "(t.plattform ILIKE ? OR (t.plattform IS NULL AND t.client_name ILIKE ?))";
@@ -503,7 +545,7 @@ public class QueryParser {
             if (whereParams.containsKey("lat") && whereParams.containsKey("long") &&
                     whereParams.get("lat").get(0).getComperator().equals("=") &&
                     whereParams.get("long").get(0).getComperator().equals("=")) {
-                attr = "ST_DWithin(t.location, ST_Transform(ST_SetSRID(ST_MakePoint(?, ?), 4326), 900913), ?)";
+                attr = "ST_DWithin(tl.geom4326::geography, ST_SetSRID(ST_MakePoint(?, ?), 4326)::geography, ?, true)";
                 queue.add(new AbstractMap.SimpleEntry<>(whereParams.get("long").get(0).getValue(), whereParams.get("long").get(0).getType()));
                 queue.add(new AbstractMap.SimpleEntry<>(whereParams.get("lat").get(0).getValue(), whereParams.get("lat").get(0).getType()));
                 queue.add(new AbstractMap.SimpleEntry<>(value, FieldType.LONG));
@@ -619,9 +661,9 @@ public class QueryParser {
         } else if (opendataField.equals("test_uuid")) {
             ret.add("t.uuid");
         } else if (opendataField.equals("cell_location_id")) {
-            ret.add("t.cell_area_code");
-        } else if (opendataField.equals("cell_area_code")) {
             ret.add("t.cell_location_id");
+        } else if (opendataField.equals("cell_area_code")) {
+            ret.add("t.cell_area_code");
         } else if (opendataField.equals("gkz")) {
             ret.add("tl.gkz_bev");
         } else if (opendataField.equals("lte_rsrp")) {
